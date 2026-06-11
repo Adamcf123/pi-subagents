@@ -70,9 +70,15 @@ function parseArgs(argv: string[]): CliArgs {
       case "--thinking":
         args.thinking = argv[++i] as ThinkingLevel;
         break;
-      case "--max-turns":
-        args.maxTurns = Number.parseInt(argv[++i], 10);
+      case "--max-turns": {
+        const raw = argv[++i];
+        if (raw === undefined || !/^\d+$/.test(raw)) {
+          console.error(`Error: --max-turns requires a positive integer, got "${raw ?? ""}"`);
+          process.exit(1);
+        }
+        args.maxTurns = Number.parseInt(raw, 10);
         break;
+      }
       case "--cwd":
         args.cwd = argv[++i];
         break;
@@ -133,7 +139,7 @@ Options:
       --thinking <level>  Thinking level: off, minimal, low, medium, high, xhigh
       --max-turns <n>     Maximum agentic turns (default: unlimited)
       --cwd <path>        Working directory (default: process.cwd())
-  -r, --read-only         Read-only mode (no edit/write tools)
+  -r, --read-only         No edit/write tools (bash is still enabled and can modify files)
       --no-extensions     Don't load pi extensions
       --system-prompt <s> Override system prompt
       --stream            Stream all assistant text instead of printing only the final reply

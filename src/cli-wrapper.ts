@@ -12,6 +12,8 @@ import { execFileSync } from "node:child_process";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const cliPath = resolve(__dirname, "cli.ts");
+const tsxBinName = process.platform === "win32" ? "tsx.cmd" : "tsx";
+const tsxBin = resolve(__dirname, "..", "node_modules", ".bin", tsxBinName);
 
 // Rebuild argv: inject --model zai/glm-5.1, forward everything else
 const argv = process.argv.slice(2);
@@ -34,11 +36,17 @@ Model: zai/glm-5.1
   process.exit(0);
 }
 
+// Model is fixed: reject any user-supplied -m/--model
+if (argv.some((arg) => arg === "-m" || arg === "--model")) {
+  console.error("Error: -m/--model is not allowed; pi-agent-cli always uses zai/glm-5.1");
+  process.exit(1);
+}
+
 // Inject fixed model
 argv.push("--model", "zai/glm-5.1");
 
 try {
-  const result = execFileSync("npx", ["tsx", cliPath, ...argv], {
+  const result = execFileSync(tsxBin, [cliPath, ...argv], {
     stdio: "inherit",
     encoding: "utf-8",
   });
