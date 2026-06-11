@@ -50,6 +50,9 @@
     "typescript": "^6.0.0",
     "vitest": "^4.0.18"
   },
+  "bin": {
+    "pi-agent-cli": "./src/cli-wrapper.ts"
+  },
   "pi": {
     "extensions": [
       "./src/index.ts"
