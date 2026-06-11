@@ -24,8 +24,9 @@ import {
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { buildAgentPrompt } from "./prompts.js";
+import { buildAgentPrompt, type PromptExtras } from "./prompts.js";
 import { DEFAULT_AGENTS } from "./default-agents.js";
+import { preloadSkills } from "./skill-loader.js";
 import type { SubagentType, ThinkingLevel } from "./types.js";
 
 // ---- Argument parsing ----
@@ -237,6 +238,15 @@ async function main() {
     tools = ["read", "bash", "edit", "write", "grep", "find", "ls"];
   }
 
+  // Skill preloading: when skills is string[], preload their content into prompt
+  const extras: PromptExtras = {};
+  if (Array.isArray(agentConfig.skills)) {
+    const loaded = preloadSkills(agentConfig.skills, cwd);
+    if (loaded.length > 0) {
+      extras.skillBlocks = loaded;
+    }
+  }
+
   // Build environment info without pi ExtensionAPI
   const env = await detectEnvCli(cwd);
   const systemPrompt = args.systemPrompt
@@ -245,6 +255,7 @@ async function main() {
       cwd,
       env,
       undefined, // no parent system prompt for CLI
+      Object.keys(extras).length > 0 ? extras : undefined,
     );
 
   const agentDir = getAgentDir();
@@ -254,7 +265,7 @@ async function main() {
     cwd,
     agentDir,
     noExtensions: args.noExtensions,
-    noSkills: true,
+    noSkills: agentConfig.skills === false || Array.isArray(agentConfig.skills),
     noPromptTemplates: true,
     noThemes: true,
     noContextFiles: true,
