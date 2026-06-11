@@ -270,7 +270,7 @@ async function main() {
     authStorage,
     tools,
     sessionManager: SessionManager.inMemory(cwd),
-    settingsManager: SettingsManager.inMemory({ compaction: { enabled: false } }),
+    settingsManager: SettingsManager.create(cwd, agentDir),
     modelRegistry,
     resourceLoader: loader,
   };
