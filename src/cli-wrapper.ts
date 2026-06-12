@@ -28,7 +28,8 @@ Usage:
   echo "your prompt" | pi-agent-cli [options]
 
 Options:
-  -t, --type <type>  Agent type: general-purpose, Explore, Plan (default: general-purpose)
+  -t, --type <type>  Agent type: general-purpose, Explore, Plan, or .pi/agents/<name>.md (default: general-purpose)
+      --no-tool      Run without any tools
   -h, --help         Show this help
 
 Model: zai/glm-5.1

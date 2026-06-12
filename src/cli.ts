@@ -26,8 +26,9 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { buildAgentPrompt, type PromptExtras } from "./prompts.js";
 import { DEFAULT_AGENTS } from "./default-agents.js";
+import { loadCustomAgents } from "./custom-agents.js";
 import { preloadSkills } from "./skill-loader.js";
-import type { SubagentType, ThinkingLevel } from "./types.js";
+import type { AgentConfig, SubagentType, ThinkingLevel } from "./types.js";
 
 // ---- Argument parsing ----
 
@@ -39,6 +40,7 @@ interface CliArgs {
   maxTurns?: number;
   cwd?: string;
   readOnly: boolean;
+  noTool: boolean;
   noExtensions: boolean;
   systemPrompt?: string;
   verbose: boolean;
@@ -49,6 +51,7 @@ function parseArgs(argv: string[]): CliArgs {
   const args: Partial<CliArgs> = {
     type: "general-purpose",
     readOnly: false,
+    noTool: false,
     noExtensions: false,
     verbose: false,
     stream: false,
@@ -85,6 +88,9 @@ function parseArgs(argv: string[]): CliArgs {
       case "--read-only":
       case "-r":
         args.readOnly = true;
+        break;
+      case "--no-tool":
+        args.noTool = true;
         break;
       case "--no-extensions":
         args.noExtensions = true;
@@ -134,12 +140,13 @@ Usage:
   echo "your prompt" | pi-agent-cli [options]
 
 Options:
-  -t, --type <type>       Agent type: general-purpose, Explore, Plan (default: general-purpose)
+  -t, --type <type>       Agent type: general-purpose, Explore, Plan, or .pi/agents/<name>.md (default: general-purpose)
   -m, --model <model>     Model: sonnet, haiku, or provider/model-id (default: agent config)
       --thinking <level>  Thinking level: off, minimal, low, medium, high, xhigh
       --max-turns <n>     Maximum agentic turns (default: unlimited)
       --cwd <path>        Working directory (default: process.cwd())
   -r, --read-only         No edit/write tools (bash is still enabled and can modify files)
+      --no-tool           Run without any tools
       --no-extensions     Don't load pi extensions
       --system-prompt <s> Override system prompt
       --stream            Stream all assistant text instead of printing only the final reply
@@ -204,6 +211,18 @@ function resolveModelArg(
 
 const KNOWN_PROVIDERS = new Set<string>(getProviders());
 
+function resolveAgentConfig(type: SubagentType, agents: Map<string, AgentConfig>): AgentConfig | undefined {
+  const exact = agents.get(type);
+  if (exact) return exact;
+
+  const lowerType = type.toLowerCase();
+  for (const [name, config] of agents) {
+    if (name.toLowerCase() === lowerType) return config;
+  }
+
+  return undefined;
+}
+
 function isKnownProvider(provider: string): provider is KnownProvider {
   return KNOWN_PROVIDERS.has(provider);
 }
@@ -214,10 +233,23 @@ async function main() {
   const args = parseArgs(process.argv);
   const cwd = resolve(args.cwd ?? process.cwd());
 
-  // Resolve agent config
-  const agentConfig = DEFAULT_AGENTS.get(args.type);
+  // Resolve agent config. Custom agents from .pi/agents/ and the global agent dir
+  // override defaults; disabled custom agents remove that type from the CLI too.
+  const availableAgents = new Map(DEFAULT_AGENTS);
+  for (const [name, config] of loadCustomAgents(cwd)) {
+    for (const existingName of [...availableAgents.keys()]) {
+      if (existingName.toLowerCase() === name.toLowerCase()) {
+        availableAgents.delete(existingName);
+      }
+    }
+    if (config.enabled !== false) {
+      availableAgents.set(name, config);
+    }
+  }
+
+  const agentConfig = resolveAgentConfig(args.type, availableAgents);
   if (!agentConfig) {
-    console.error(`Error: Unknown agent type "${args.type}". Available: ${[...DEFAULT_AGENTS.keys()].join(", ")}`);
+    console.error(`Error: Unknown agent type "${args.type}". Available: ${[...availableAgents.keys()].join(", ")}`);
     process.exit(1);
   }
 
@@ -236,7 +268,9 @@ async function main() {
 
   // Tool selection
   let tools: string[];
-  if (args.readOnly) {
+  if (args.noTool) {
+    tools = [];
+  } else if (args.readOnly) {
     tools = ["read", "bash", "grep", "find", "ls"];
   } else if (agentConfig.builtinToolNames) {
     tools = [...agentConfig.builtinToolNames];
